@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="De Wet &amp; Wild">
+<meta name="theme-color" content="#0b1433">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>De Wet &amp; Wild Surf</title>
+<meta name="claude:search" content="A one-screen surf forecast infographic, set over an aerial photo of the bay, for a right-hand point break and a beach break. It loads live swell, wind, tide and water temperature each time it opens and rates each spot from 1 to 5. A dark navy weather-chart look with a bay map, swell lines, a tide curve and an hourly strip, like a surf report app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:rgba(18,29,69,.8);--line:#26346b;--ink:#eef2ff;--dim:#a9b4dc;--sea:#14245a;--land:#1d2a24;--sand:#d9c38a;--r1:#3b4fd8;--r2:#4fc1c6;--r3:#f7e463;--r4:#f59a3b;--r5:#e8452c}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+#bg{position:fixed;inset:0;z-index:-1;background:linear-gradient(rgba(11,20,51,.45),rgba(11,20,51,.05) 18%,rgba(11,20,51,.2) 30%,rgba(11,20,51,.85) 60%,rgba(11,20,51,.94)),url(bay.jpg) center top/cover no-repeat}
+.spot,.fig,.card,details,.days button,#refresh{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+body{margin:0;color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;margin:0;line-height:1.05}
+main{max-width:720px;margin:0 auto;padding:12px 16px 40px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--r3);outline-offset:2px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.dim{color:var(--dim)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<main>
+
+<style>
+header{display:flex;align-items:flex-start;gap:12px;padding:8px 0 clamp(110px,30vw,190px)}
+header h1{font-size:clamp(30px,8.5vw,46px);font-weight:800;flex:1;text-shadow:0 2px 12px rgba(0,0,0,.5)}
+header small{display:block;font:600 14px "Red Hat Text",sans-serif;color:#eef2ff;margin-top:6px}
+#refresh{flex:none;width:48px;padding:0;font-size:22px}
+#refresh.spin span{display:inline-block;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.days{display:flex;gap:8px;margin-bottom:12px}
+.days button{flex:1;white-space:nowrap;font-size:15px;padding:0 8px}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+#msg{padding:10px 14px;border-radius:12px;background:#3a1622;color:#ffd6dc;margin-bottom:12px;display:none}
+</style>
+<header>
+  <h1>De Wet &amp; Wild Surf<small id="updated">Stilbaai East · loading live forecast…</small></h1>
+  <button id="refresh" aria-label="Refresh forecast"><span>↻</span></button>
+</header>
+<div class="days" id="days"></div>
+<div id="msg" role="status"></div>
+
+<style>
+.map{border-radius:20px;overflow:hidden;background:var(--sea);margin:0 -4px}
+.map svg{display:block;width:100%;height:auto}
+.swell{animation:roll 4s linear infinite}
+@keyframes roll{from{transform:translateY(0)}to{transform:translateY(-20px)}}
+.legend{padding:8px 14px 12px;display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.legend b{color:var(--ink);font-weight:600}
+</style>
+<section class="map" aria-label="Bay map with swell and wind">
+  <svg id="map" viewBox="0 0 360 240" role="img" aria-label="Map of the point and east beach"></svg>
+  <div class="legend" id="legend"></div>
+</section>
+
+<style>
+.spots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:14px}
+.spot{background:var(--panel);border-radius:18px;padding:16px;border-top:6px solid var(--c,var(--line))}
+.spot h2{font-size:22px;font-weight:800}
+.spot .type{font-size:14px;color:var(--dim);margin-top:2px}
+.rate{display:flex;align-items:center;gap:14px;margin:14px 0 10px}
+.rate .num{font:800 52px/1 "Red Hat Display",sans-serif;color:var(--c)}
+.bars{display:flex;gap:4px;align-items:flex-end;height:34px}
+.bars i{width:12px;border-radius:3px;background:var(--line)}
+.rate .lbl{font-weight:600}
+.rate .sub{font-size:14px;color:var(--dim)}
+.best{background:var(--bg);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.best b{font:800 20px "Red Hat Display",sans-serif;color:var(--r3)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;font-size:14px}
+.facts span{display:block;color:var(--dim);font-size:13px}
+.facts strong{font-weight:600;font-size:16px}
+</style>
+<section class="spots" id="spots"></section>
+
+<style>
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.fig{background:var(--panel);border-radius:16px;padding:12px}
+.fig span{font-size:13px;color:var(--dim);display:block}
+.fig strong{font:800 clamp(22px,6vw,30px)/1.1 "Red Hat Display",sans-serif;display:block;margin:4px 0}
+.fig em{font-style:normal;font-size:13px;color:var(--dim)}
+</style>
+<section class="figs" id="figs"></section>
+
+<style>
+.kite{position:relative;margin-top:14px;border-radius:18px;overflow:hidden;background:var(--panel)}
+.kite img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.kcap{position:absolute;left:0;right:0;bottom:0;padding:32px 16px 12px;background:linear-gradient(transparent,rgba(11,20,51,.92))}
+.kcap b{display:block;font:800 26px/1.1 "Red Hat Display",sans-serif}
+.kcap span{font-size:14px;color:#dbe3ff}
+</style>
+<section class="kite" aria-label="Wind for kiting">
+  <img src="kite.jpg" alt="Kitesurfer off Stilbaai East">
+  <div class="kcap"><b id="kiteWind">Wind</b><span id="kiteNote"></span></div>
+</section>
+
+<style>
+.card{background:var(--panel);border-radius:18px;padding:16px;margin-top:14px}
+.card h3{font-size:20px;font-weight:800;margin-bottom:4px}
+.card p{margin:0 0 8px;font-size:14px;color:var(--dim)}
+#tide{display:block;width:100%;height:170px}
+.tides{display:flex;gap:8px;flex-wrap:wrap;font-size:14px}
+.tides div{background:var(--bg);border-radius:10px;padding:6px 10px}
+</style>
+<section class="card">
+  <h3 id="tideTitle">Tide</h3>
+  <p id="tideNote">Modelled sea level, metres above mean. Shaded band is the best surf window.</p>
+  <svg id="tide" aria-label="Tide curve"></svg>
+  <div class="tides" id="tides"></div>
+</section>
+
+<style>
+.hours{display:grid;grid-auto-flow:column;grid-auto-columns:58px;gap:6px;padding-bottom:6px}
+.hr{background:var(--bg);border-radius:12px;padding:8px 4px;text-align:center;font-size:13px}
+.hr.now{outline:2px solid var(--r3)}
+.hr .t{font-weight:600;color:var(--ink)}
+.dot{width:26px;height:26px;border-radius:50%;margin:5px auto 0;display:grid;place-items:center;font:800 14px "Red Hat Display",sans-serif;color:#0b1433}
+.hr svg{display:block;margin:6px auto 0}
+.rowlbl{display:flex;gap:14px;font-size:13px;color:var(--dim);margin-bottom:8px}
+</style>
+<section class="card">
+  <h3>Hour by hour</h3>
+  <div class="rowlbl"><span>Top dot: the Point</span><span>Lower dot: East Beach</span></div>
+  <div class="scroll"><div class="hours" id="hours"></div></div>
+</section>
+
+<style>
+details{margin-top:14px;background:var(--panel);border-radius:18px;padding:4px 16px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;padding-bottom:14px}
+.set fieldset{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.set label{display:grid;grid-template-columns:7.5em 1fr;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.set input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+.how{font-size:14px;color:var(--dim);padding-bottom:12px}
+.how p{margin:6px 0}
+</style>
+<details>
+  <summary>Spot settings and how the rating works</summary>
+  <form class="set" id="setform">
+    <fieldset><legend>The Point</legend>
+      <label>Latitude <input id="p_lat" inputmode="decimal"></label>
+      <label>Longitude <input id="p_lon" inputmode="decimal"></label>
+      <label>Offshore wind from (°) <input id="p_off" inputmode="numeric"></label>
+    </fieldset>
+    <fieldset><legend>East Beach</legend>
+      <label>Latitude <input id="b_lat" inputmode="decimal"></label>
+      <label>Longitude <input id="b_lon" inputmode="decimal"></label>
+      <label>Offshore wind from (°) <input id="b_off" inputmode="numeric"></label>
+    </fieldset>
+    <div style="display:flex;gap:8px"><button type="submit">Save and reload</button><button type="button" id="reset">Defaults</button></div>
+  </form>
+  <div class="how">
+    <p>Each hour gets a score from swell size at the spot (after allowing for swell direction), swell period, wind against the spot's offshore direction, and tide. The point likes south to south-east swell, light or north-westerly wind and low to mid tide. The east-facing beach likes east to south swell and mid tide. The rating is then lowered by one point, and by one more when a west or south-west wind of 8 knots or more is blowing, because it flattens the waves here and is rated down when it gets big enough to close out.</p>
+    <p>The best time is the 2-hour window between sunrise and sunset with the highest score. Data comes from Open-Meteo's marine and weather models. Tides are modelled, not taken from tide tables, so times can be off by up to about 30 minutes.</p>
+  </div>
+</details>
+
+</main>
+
+<script>
+{
+const TZ='Africa/Johannesburg';
+const DEF={
+  point:{lat:-34.3860,lon:21.4260,off:285,name:'The Point',type:'Right-hand point break',swell:[125,200],size:[0.8,3.0],tide:'lowmid',x:246,y:196,arrow:'M232 182 q-16 -20 -40 -30',ly:-26},
+  beach:{lat:-34.38295,lon:21.42243,off:270,name:'East Beach',type:'Right-hand shore / beach break',swell:[95,170],size:[0.5,1.8],tide:'mid',x:116,y:92,arrow:'M134 104 q10 -22 8 -44',ly:-26}
+};
+let S=load();
+let D=null,day=0,last=0;
+const $=id=>document.getElementById(id);
+
+function load(){
+  const s=JSON.parse(JSON.stringify(DEF));
+  try{const o=JSON.parse(localStorage.getItem('stilbaai-spots')||'null');if(o)for(const k of['point','beach'])for(const f of['lat','lon','off'])if(o[k]&&isFinite(o[k][f]))s[k][f]=+o[k][f];}catch(e){}
+  return s;
+}
+function nowLocal(){
+  const p=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  const g=t=>p.find(x=>x.type==t).value;
+  return{date:`${g('year')}-${g('month')}-${g('day')}`,h:+g('hour')+(+g('minute'))/60};
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const adiff=(a,b)=>{const d=Math.abs(((a-b)%360+360)%360);return d>180?360-d:d};
+const PTS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const card=d=>PTS[Math.round(((d%360)+360)%360/22.5)%16];
+const hh=h=>{const m=Math.round((h%1)*60);return String(Math.floor(h)).padStart(2,'0')+':'+String(m==60?0:m).padStart(2,'0')};
+const COL=['','var(--r1)','var(--r2)','var(--r3)','var(--r4)','var(--r5)'];
+const LBL=['','Flat / poor','Poor to fair','Fair','Good','Firing'];
+
+const MV='wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,sea_surface_temperature';
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,120));return r.json()}
+async function marine(sp){
+  const b=`https://marine-api.open-meteo.com/v1/marine?latitude=${sp.lat}&longitude=${sp.lon}&timezone=Africa%2FJohannesburg&forecast_days=3&cell_selection=sea&hourly=`;
+  try{return await getJSON(b+MV+',sea_level_height_msl')}catch(e){return await getJSON(b+MV)}
+}
+async function weather(sp){
+  return getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${sp.lat}&longitude=${sp.lon}&timezone=Africa%2FJohannesburg&forecast_days=3&wind_speed_unit=kn&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&daily=sunrise,sunset`);
+}
+
+function score(sp,m,w,i,tn){
+  const H=m.swell_wave_height?.[i]??m.wave_height?.[i];
+  const T=m.swell_wave_period?.[i]??m.wave_period?.[i]??8;
+  const Dd=m.swell_wave_direction?.[i]??m.wave_direction?.[i]??180;
+  if(H==null)return null;
+  const c=(sp.swell[0]+sp.swell[1])/2,half=(sp.swell[1]-sp.swell[0])/2;
+  const beyond=Math.max(0,adiff(Dd,c)-half);
+  const dirF=clamp(1-0.7*beyond/60,0.15,1);
+  const face=H*(0.6+0.04*clamp(T,5,16))*dirF;
+  const[mn,mx]=sp.size;
+  let size=face<0.25?0:face<mn?(face-0.25)/(mn-0.25):face<=mx?1:clamp(1-0.7*(face-mx)/(mx*0.6),0.2,1);
+  const per=clamp((T-5)/7,0.1,1);
+  const ws=w.wind_speed_10m[i],wd=w.wind_direction_10m[i],od=adiff(wd,sp.off);
+  let wind,wlab;
+  if(ws<5){wind=1;wlab='Glassy'}
+  else if(od<=45){wind=ws>25?0.6:1;wlab='Offshore'}
+  else if(od<=90){wind=0.8-ws/70;wlab='Cross-off'}
+  else if(od<=135){wind=0.55-ws/40;wlab='Cross-on'}
+  else{wind=0.45-ws/30;wlab='Onshore'}
+  wind=clamp(wind,0,1);
+  let tide=0.8;
+  if(tn!=null)tide=sp.tide=='lowmid'?clamp(1-Math.max(0,tn-0.6)*1.4,0.3,1):clamp(1-Math.abs(tn-0.5)*1.2,0.3,1);
+  const q=(0.38*size+0.32*wind+0.15*per+0.15*tide)*(0.35+0.65*size);
+  const wsw=ws>=8&&adiff(wd,245)<=50;
+  if(wsw)wlab='W/SW, flattening';
+  const r=size<0.08?1:clamp(Math.round(1+4*q)-1-(wsw?1:0),1,5);
+  return{r,q:q-(wsw?0.25:0),wsw,face,H,T,D:Dd,ws,wd,gust:w.wind_gusts_10m[i],wlab};
+}
+
+function build(ms,w){
+  const t=w.hourly.time,days=[...new Set(t.map(x=>x.slice(0,10)))].slice(0,2);
+  const out=days.map((date,di)=>{
+    const idx=t.map((x,i)=>x.startsWith(date)?i:-1).filter(i=>i>=0);
+    const sl=ms.point.hourly.sea_level_height_msl;
+    let lo=0,hi=1;
+    if(sl){const v=idx.map(i=>sl[i]).filter(x=>x!=null);lo=Math.min(...v);hi=Math.max(...v)}
+    const tn=i=>sl&&sl[i]!=null&&hi>lo?(sl[i]-lo)/(hi-lo):null;
+    const sr=w.daily.sunrise[di],ss=w.daily.sunset[di];
+    const hr=s=>+s.slice(11,13)+(+s.slice(14,16))/60;
+    const d={date,idx,sun:[hr(sr),hr(ss)],tide:sl?idx.map(i=>sl[i]):null,spots:{}};
+    for(const k of['point','beach']){
+      const m=ms[k].hourly;
+      const sc=idx.map(i=>score(S[k],m,w.hourly,i,tn(i)));
+      let best=null;
+      for(let h=Math.ceil(d.sun[0]);h<=Math.floor(d.sun[1])-2;h++){
+        const a=sc[h],b=sc[h+1];if(!a||!b)continue;
+        const v=(a.q+b.q)/2;if(!best||v>best.v)best={h,v,r:Math.max(a.r,b.r)};
+      }
+      d.spots[k]={sc,best,sst:m.sea_surface_temperature};
+    }
+    return d;
+  });
+  return{days:out,w,ms};
+}
+
+function tideExtrema(d){
+  if(!d.tide)return[];
+  const v=d.tide,e=[];
+  for(let i=1;i<v.length-1;i++){
+    const a=v[i-1],b=v[i],c=v[i+1];if(a==null||b==null||c==null)continue;
+    if((b>a&&b>=c)||(b<a&&b<=c)){
+      const den=a-2*b+c,off=den?clamp(0.5*(a-c)/den,-0.5,0.5):0;
+      e.push({h:i+off,v:b-0.25*(a-c)*off,hi:b>a});
+    }
+  }
+  return e;
+}
+
+function render(){
+  if(!D)return;
+  const n=nowLocal();
+  const d=D.days[day];
+  const isToday=d.date===n.date;
+  const H=isToday?Math.min(23,Math.floor(n.h)):(d.spots.point.best?.h??9);
+  $('days').innerHTML=D.days.map((x,i)=>`<button aria-pressed="${i===day}" data-d="${i}">${i?'Tomorrow':'Today'} · ${new Date(x.date+'T12:00').toLocaleDateString('en-ZA',{weekday:'short',day:'numeric'})}</button>`).join('');
+
+  const cur={};for(const k of['point','beach'])cur[k]=d.spots[k].sc[H];
+  // map
+  const p=cur.point||cur.beach;
+  drawMap(p,cur);
+  $('legend').innerHTML=p?`<span>Swell <b>${p.H.toFixed(1)} m @ ${Math.round(p.T)} s ${card(p.D)}</b></span><span>Wind <b>${Math.round(p.ws)} kn ${card(p.wd)}</b></span><span>${isToday?'Now':'At '+hh(H)} · map not to scale</span>`:'';
+
+  // spots
+  $('spots').innerHTML=['point','beach'].map(k=>{
+    const sp=S[k],c=cur[k],b=d.spots[k].best;
+    if(!c)return`<article class="spot"><h2>${sp.name}</h2><p class="dim">No marine data for this position.</p></article>`;
+    const bars=[1,2,3,4,5].map(i=>`<i style="height:${6+i*5.6}px;${i<=c.r?`background:${COL[c.r]}`:''}"></i>`).join('');
+    return`<article class="spot" style="--c:${COL[c.r]}">
+      <h2>${sp.name}</h2><div class="type">${sp.type}</div>
+      <div class="rate"><div class="num">${c.r}</div><div class="bars">${bars}</div><div><div class="lbl">${LBL[c.r]}</div><div class="sub">${isToday?'right now':'at '+hh(H)} · out of 5</div></div></div>
+      <div class="best">${b?`Best: <b>${hh(b.h)}–${hh(b.h+2)}</b> <span class="dim">· up to ${b.r}/5</span>`:'<span class="dim">No daylight window left</span>'}</div>
+      <div class="facts">
+        <div><span>Wave face at spot</span><strong>${c.face.toFixed(1)} m</strong></div>
+        <div><span>Period</span><strong>${Math.round(c.T)} s</strong></div>
+        <div><span>Swell from</span><strong>${card(c.D)} ${Math.round(c.D)}°</strong></div>
+        <div><span>Wind</span><strong>${c.wlab} ${Math.round(c.ws)} kn</strong></div>
+      </div></article>`;
+  }).join('');
+
+  // figures
+  const sst=d.spots.beach.sst?.[d.idx[H]]??d.spots.point.sst?.[d.idx[H]];
+  const wi=d.idx[H],ws=D.w.hourly.wind_speed_10m[wi],wd=D.w.hourly.wind_direction_10m[wi],g=D.w.hourly.wind_gusts_10m[wi];
+  const ext=tideExtrema(d);
+  const nextT=ext.find(e=>e.h>(isToday?n.h:0));
+  $('figs').innerHTML=`
+    <div class="fig"><span>Water</span><strong>${sst!=null?sst.toFixed(1)+'°C':'–'}</strong><em>${sst==null?'':sst<16?'Steamer 4/3':sst<19?'Full 3/2':'Springsuit'}</em></div>
+    <div class="fig"><span>Wind</span><strong>${Math.round(ws)} kn</strong><em>${card(wd)} · gusts ${Math.round(g)}</em></div>
+    <div class="fig"><span>Next tide</span><strong>${nextT?hh(nextT.h):'–'}</strong><em>${nextT?(nextT.hi?'High':'Low')+' tide':'Tides unavailable'}</em></div>`;
+
+  const kw=adiff(wd,245)<=50&&ws>=8;
+  $('kiteWind').textContent=`${Math.round(ws)} kn ${card(wd)} · gusts ${Math.round(g)}`;
+  $('kiteNote').textContent=(ws>=15?'Kite day':ws>=11?'Marginal for kiting':'Too light to kite')+(kw?' · west/south-west wind is flattening the surf':'');
+  drawTide(d,ext,isToday?n.h:null);
+  $('tides').innerHTML=ext.map(e=>`<div>${e.hi?'High':'Low'} <b>${hh(e.h)}</b> <span class="dim">${e.v.toFixed(2)} m</span></div>`).join('')+`<div>Sunrise <b>${hh(d.sun[0])}</b></div><div>Sunset <b>${hh(d.sun[1])}</b></div>`;
+
+  // hours
+  const hs=[];for(let h=Math.max(4,Math.floor(d.sun[0])-1);h<=Math.min(23,Math.ceil(d.sun[1]));h++)hs.push(h);
+  $('hours').innerHTML=hs.map(h=>{
+    const a=d.spots.point.sc[h],b=d.spots.beach.sc[h],i=d.idx[h];
+    const wdd=D.w.hourly.wind_direction_10m[i],wss=D.w.hourly.wind_speed_10m[i];
+    const off=!(wss>=8&&adiff(wdd,245)<=50)&&(wss<8||adiff(wdd,315)<=67);
+    return`<div class="hr${isToday&&h===Math.floor(n.h)?' now':''}"><div class="t">${String(h).padStart(2,'0')}h</div>
+      <div class="dot" style="background:${a?COL[a.r]:'var(--line)'}">${a?a.r:'–'}</div>
+      <div class="dot" style="background:${b?COL[b.r]:'var(--line)'}">${b?b.r:'–'}</div>
+      <svg width="22" height="22" viewBox="-11 -11 22 22"><g transform="rotate(${wdd})"><path d="M0 9 L-5 -3 L0 0 L5 -3Z" fill="${off?'var(--r2)':'var(--r4)'}"/></g></svg>
+      <div>${Math.round(wss)} kn</div><div class="dim">${a?a.H.toFixed(1)+' m':''}</div></div>`;
+  }).join('');
+  const nowEl=document.querySelector('.hr.now');if(nowEl){const sc=nowEl.closest('.scroll');sc.scrollLeft=nowEl.offsetLeft-sc.offsetLeft-sc.clientWidth/2+29}
+}
+
+function drawMap(p,cur){
+  const sw=p?p.D:180,wd=p?p.wd:0;
+  const lines=[40,62,84,106,128].map(y=>`<path d="M-260 ${y} Q0 ${y-10} 260 ${y}" stroke="#7fd3e6" stroke-opacity="${0.75-y/260}" stroke-width="2.5" fill="none"/>`).join('');
+  const mk=k=>{const s=S[k],c=cur[k],r=c?c.r:0;
+    return`<g transform="translate(${s.x} ${s.y})"><circle r="17" fill="${r?COL[r]:'#555'}" stroke="#0b1433" stroke-width="3"/><text y="6" text-anchor="middle" font-family="Red Hat Display, sans-serif" font-weight="800" font-size="17" fill="#0b1433">${r||'–'}</text>
+    <text x="22" y="5" font-family="Red Hat Text, sans-serif" font-weight="600" font-size="13" fill="#eef2ff">${s.name}</text></g>`};
+  const arrow=k=>`<path d="${S[k].arrow}" stroke="#eef2ff" stroke-opacity=".55" stroke-dasharray="3 4" fill="none" marker-end="url(#ah)"/>`;
+  $('map').innerHTML=`
+  <defs><marker id="ah" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#eef2ff" fill-opacity=".6"/></marker>
+  <clipPath id="sea"><rect width="360" height="240"/></clipPath></defs>
+  <rect width="360" height="240" fill="#14245a"/>
+  <g clip-path="url(#sea)"><g transform="translate(250 120) rotate(${sw-180})"><g class="swell">${lines}<path d="M-260 150 Q0 140 260 150" stroke="#7fd3e6" stroke-opacity=".15" stroke-width="2.5" fill="none"/></g></g></g>
+  <path d="M0 0H84C90 60 94 110 108 146C124 176 164 188 204 194C236 199 256 210 268 226L274 240H0Z" fill="#1d2a24"/>
+  <path d="M84 0C90 60 94 110 108 146C116 162 128 172 142 178L146 170C132 164 122 154 116 140C103 106 99 58 94 0Z" fill="#d9c38a" opacity=".85"/>
+  <path d="M168 186h22v10h-22z" fill="#a9b4dc" opacity=".6"/>
+  <text x="196" y="182" font-family="Red Hat Text, sans-serif" font-size="10" fill="#a9b4dc">harbour</text>
+  <text x="12" y="24" font-family="Red Hat Text, sans-serif" font-size="11" fill="#a9b4dc">↑ Goukou mouth</text>
+  <text x="14" y="120" font-family="Red Hat Display, sans-serif" font-weight="700" font-size="14" fill="#a9b4dc">Stilbaai-Oos</text>
+  ${arrow('point')}${arrow('beach')}${mk('point')}${mk('beach')}
+  <g transform="translate(322 44)"><circle r="24" fill="#0b1433" fill-opacity=".75"/><text y="-28" text-anchor="middle" font-size="10" fill="#a9b4dc" font-family="Red Hat Text, sans-serif">N</text>
+   <g transform="rotate(${wd})"><path d="M0 18 L-8 -2 L0 3 L8 -2Z" fill="#f7e463"/><path d="M0 3 V-16" stroke="#f7e463" stroke-width="3"/></g></g>
+  <text x="322" y="86" text-anchor="middle" font-family="Red Hat Text, sans-serif" font-size="11" fill="#a9b4dc">wind</text>`;}
+
+function drawTide(d,ext,nowH){
+  const svg=$('tide'),W=svg.clientWidth||340,Hh=170,pl=30,pr=8,pt=14,pb=24;
+  if(!d.tide){svg.innerHTML=`<text x="10" y="40" fill="#a9b4dc" font-size="14">Tide model unavailable right now.</text>`;return}
+  svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);
+  const v=d.tide.map(x=>x??NaN),lo=Math.min(...v.filter(isFinite)),hi=Math.max(...v.filter(isFinite)),pad=(hi-lo)*0.15||0.1;
+  const X=h=>pl+(W-pl-pr)*h/23,Y=y=>pt+(Hh-pt-pb)*(1-(y-lo+pad)/(hi-lo+2*pad));
+  const pts=v.map((y,h)=>isFinite(y)?`${X(h).toFixed(1)},${Y(y).toFixed(1)}`:null).filter(Boolean);
+  const b=d.spots.point.best,bb=d.spots.beach.best;
+  let s='';
+  s+=`<rect x="${X(0)}" y="${pt}" width="${X(d.sun[0])-X(0)}" height="${Hh-pt-pb}" fill="#000" opacity=".25"/><rect x="${X(d.sun[1])}" y="${pt}" width="${X(23)-X(d.sun[1])}" height="${Hh-pt-pb}" fill="#000" opacity=".25"/>`;
+  if(b)s+=`<rect x="${X(b.h)}" y="${pt}" width="${X(b.h+2)-X(b.h)}" height="${Hh-pt-pb}" fill="#f7e463" opacity=".18"/><text x="${X(b.h+1)}" y="${pt+12}" text-anchor="middle" font-size="11" fill="#f7e463">Point</text>`;
+  if(bb)s+=`<rect x="${X(bb.h)}" y="${pt+(Hh-pt-pb)/2}" width="${X(bb.h+2)-X(bb.h)}" height="${(Hh-pt-pb)/2}" fill="#4fc1c6" opacity=".22"/><text x="${X(bb.h+1)}" y="${Hh-pb-6}" text-anchor="middle" font-size="11" fill="#4fc1c6">Beach</text>`;
+  s+=`<polygon points="${X(0)},${Hh-pb} ${pts.join(' ')} ${X(23)},${Hh-pb}" fill="#3b4fd8" opacity=".35"/><polyline points="${pts.join(' ')}" fill="none" stroke="#7fd3e6" stroke-width="2.5"/>`;
+  for(const e of ext)s+=`<circle cx="${X(e.h)}" cy="${Y(e.v)}" r="4" fill="#eef2ff"/><text x="${X(e.h)}" y="${Y(e.v)+(e.hi?-8:16)}" text-anchor="middle" font-size="11" fill="#eef2ff">${hh(e.h)}</text>`;
+  for(const h of[0,6,12,18])s+=`<text x="${X(h)}" y="${Hh-6}" text-anchor="middle" font-size="11" fill="#a9b4dc">${String(h).padStart(2,'0')}h</text>`;
+  s+=`<text x="2" y="${Y(hi)+4}" font-size="10" fill="#a9b4dc">${hi.toFixed(1)}</text><text x="2" y="${Y(lo)+4}" font-size="10" fill="#a9b4dc">${lo.toFixed(1)}</text>`;
+  if(nowH!=null)s+=`<line x1="${X(nowH)}" x2="${X(nowH)}" y1="${pt}" y2="${Hh-pb}" stroke="#e8452c" stroke-width="2"/><text x="${X(nowH)}" y="${pt-3}" text-anchor="middle" font-size="10" fill="#e8452c">now</text>`;
+  svg.innerHTML=s;
+}
+
+async function refresh(){
+  const btn=$('refresh');btn.classList.add('spin');$('msg').style.display='none';
+  try{
+    const[mp,mb,w]=await Promise.all([marine(S.point),marine(S.beach),weather(S.beach)]);
+    D=build({point:mp,beach:mb},w);last=Date.now();
+    const n=nowLocal();if(day===0&&n.h>D.days[0].sun[1]-1)day=1;
+    render();
+    $('updated').textContent='Stilbaai East · updated '+hh(n.h);
+    try{localStorage.setItem('stilbaai-cache',JSON.stringify({mp,mb,w,t:last}))}catch(e){}
+  }catch(e){
+    $('msg').textContent='Could not load the live forecast ('+e.message+'). Check your connection and tap ↻.';$('msg').style.display='block';
+    try{const c=JSON.parse(localStorage.getItem('stilbaai-cache')||'null');if(c&&!D){D=build({point:c.mp,beach:c.mb},c.w);render();$('updated').textContent='Stilbaai East · offline, forecast from '+new Date(c.t).toLocaleString('en-ZA',{timeZone:TZ,hour:'2-digit',minute:'2-digit',day:'numeric',month:'short'})}}catch(_){}
+  }finally{btn.classList.remove('spin')}
+}
+
+function fillForm(){for(const[k,p]of[['point','p'],['beach','b']]){$(p+'_lat').value=S[k].lat;$(p+'_lon').value=S[k].lon;$(p+'_off').value=S[k].off}}
+fillForm();
+$('setform').addEventListener('submit',e=>{e.preventDefault();
+  const o={};for(const[k,p]of[['point','p'],['beach','b']])o[k]={lat:parseFloat($(p+'_lat').value),lon:parseFloat($(p+'_lon').value),off:parseFloat($(p+'_off').value)};
+  try{localStorage.setItem('stilbaai-spots',JSON.stringify(o))}catch(_){}
+  S=load();fillForm();refresh();});
+$('reset').addEventListener('click',()=>{try{localStorage.removeItem('stilbaai-spots')}catch(_){}S=load();fillForm();refresh()});
+$('days').addEventListener('click',e=>{const b=e.target.closest('button');if(b){day=+b.dataset.d;render()}});
+$('refresh').addEventListener('click',refresh);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-last>5*60e3)refresh()});
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+const ro=new ResizeObserver(()=>{if(D)drawTide(D.days[day],tideExtrema(D.days[day]),D.days[day].date===nowLocal().date?nowLocal().h:null)});ro.observe($('tide'));
+refresh();
+}
+</script>
+</body>
+</html>
